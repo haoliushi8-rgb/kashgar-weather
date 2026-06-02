@@ -1,0 +1,226 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <meta charset="UTF-8">
+    <title>喀什智慧天气生活助手</title>
+    <style>
+        body { margin: 0; display: flex; height: 100vh; font-family: "Microsoft YaHei", "PingFang SC", sans-serif; }
+        #sidebar { 
+            width: 340px; 
+            background: linear-gradient(180deg, #1a5276 0%, #2980b9 100%); 
+            color: white;
+            padding: 25px; 
+            box-shadow: 3px 0 15px rgba(0,0,0,0.3); 
+            overflow-y: auto;
+            box-sizing: border-box;
+        }
+        #mapDiv { flex: 1; position: relative; }
+        .weather-card { 
+            background: rgba(255,255,255,0.12); 
+            border-radius: 12px; 
+            padding: 18px; 
+            margin-bottom: 18px; 
+            backdrop-filter: blur(8px);
+            border: 1px solid rgba(255,255,255,0.1);
+        }
+        .temp { font-size: 52px; font-weight: bold; text-align: center; margin: 10px 0; }
+        .weather-icon { font-size: 64px; text-align: center; margin: 5px 0; }
+        .weather-desc { text-align: center; font-size: 18px; margin: 8px 0; }
+        .detail-row { 
+            display: flex; 
+            justify-content: space-between; 
+            padding: 6px 0;
+            border-bottom: 1px solid rgba(255,255,255,0.15);
+            font-size: 14px;
+        }
+        .detail-row:last-child { border-bottom: none; }
+        .advice-box { 
+            background: rgba(255,255,255,0.15); 
+            border-radius: 10px; 
+            padding: 15px; 
+            margin-bottom: 12px;
+            border-left: 4px solid #f39c12;
+        }
+        .advice-title { font-size: 16px; font-weight: bold; margin-bottom: 8px; }
+        .advice-item { 
+            padding: 5px 0; 
+            font-size: 14px;
+            line-height: 1.5;
+        }
+        h2 { margin-top: 0; font-size: 22px; margin-bottom: 15px; }
+        h3 { font-size: 16px; margin: 15px 0 10px 0; opacity: 0.9; }
+        .update-time { font-size: 11px; opacity: 0.7; margin-top: 20px; text-align: center; }
+        .loading { text-align: center; padding: 40px 0; }
+        .error { color: #ffeb3b; text-align: center; padding: 20px; }
+    </style>
+    <link rel="stylesheet" href="https://js.geoscene.cn/4.29/esri/themes/light/main.css">
+    <script src="https://js.geoscene.cn/4.29/init.js"></script>
+</head>
+<body>
+    <div id="sidebar">
+        <h2>🌤 喀什智慧天气助手</h2>
+        <div id="weatherInfo">
+            <div class="loading">正在加载实时天气数据...</div>
+        </div>
+
+        <h3>📍 今日生活建议</h3>
+        <div id="adviceList"></div>
+
+        <div class="update-time">
+            数据来源：SOJSON天气API | 喀什市气象监测<br>
+            更新时间：<span id="updateTime">--</span>
+        </div>
+    </div>
+    <div id="mapDiv"></div>
+
+    <script>
+        require([
+            "geoscene/WebMap",
+            "geoscene/views/MapView",
+            "geoscene/widgets/Legend",
+            "geoscene/widgets/LayerList"
+        ], function(WebMap, MapView, Legend, LayerList) {
+
+            // 加载Web地图
+            const webmap = new WebMap({
+                portalItem: { 
+                    id: "17303f7480f34c5f83bb5aafff5acabb"
+                }
+            });
+
+            const view = new MapView({
+                container: "mapDiv",
+                map: webmap,
+                center: [75.99, 39.47],
+                zoom: 12
+            });
+
+            view.ui.add(new Legend({ view: view }), "bottom-left");
+            view.ui.add(new LayerList({ view: view }), "top-right");
+
+            // 获取实时天气
+            async function loadWeather() {
+                try {
+                    const res = await fetch('http://t.weather.itboy.net/api/weather/city/101130901');
+                    const data = await res.json();
+
+                    const temp = data.data.wendu;
+                    const today = data.data.forecast[0];
+                    const humidity = data.data.shidu;
+                    const quality = data.data.quality || '未知';
+
+                    // 天气图标判断
+                    let icon = '☀️';
+                    let bgGradient = 'linear-gradient(180deg, #1a5276 0%, #2980b9 100%)';
+                    if (today.type.includes('雨')) { 
+                        icon = '🌧'; 
+                        bgGradient = 'linear-gradient(180deg, #2c3e50 0%, #4a69bd 100%)';
+                    }
+                    else if (today.type.includes('云') || today.type.includes('阴')) { 
+                        icon = '☁️'; 
+                        bgGradient = 'linear-gradient(180deg, #546e7a 0%, #90a4ae 100%)';
+                    }
+                    else if (today.type.includes('雪')) { 
+                        icon = '❄️'; 
+                        bgGradient = 'linear-gradient(180deg, #37474f 0%, #b0bec5 100%)';
+                    }
+
+                    document.getElementById('sidebar').style.background = bgGradient;
+
+                    // 生成生活建议
+                    let advice = [];
+
+                    // 带伞建议
+                    if (today.type.includes('雨') || today.type.includes('阵雨')) {
+                        advice.push({icon: '☔', title: '带伞提醒', text: '今日有雨，出门请务必携带雨伞'});
+                    } else if (today.type.includes('多云') || today.type.includes('阴')) {
+                        advice.push({icon: '🌂', title: '带伞建议', text: '天气多变，建议随身带伞备用'});
+                    } else {
+                        advice.push({icon: '☀️', title: '带伞建议', text: '今日晴朗，无需带伞，注意防晒'});
+                    }
+
+                    // 温度建议
+                    const tempNum = parseInt(temp);
+                    if (tempNum >= 35) {
+                        advice.push({icon: '🔥', title: '高温预警', text: '气温高达' + temp + '°C，避免正午外出，多饮水'});
+                    } else if (tempNum >= 30) {
+                        advice.push({icon: '🌞', title: '防晒提醒', text: '气温' + temp + '°C，紫外线较强，涂抹防晒霜'});
+                    } else if (tempNum <= 5) {
+                        advice.push({icon: '🧥', title: '保暖提醒', text: '气温较低，建议穿厚外套，注意保暖'});
+                    } else if (tempNum <= 15) {
+                        advice.push({icon: '🧣', title: '温差提醒', text: '早晚温差大，建议携带外套'});
+                    }
+
+                    // 湿度建议
+                    const humNum = parseInt(humidity);
+                    if (humNum < 25) {
+                        advice.push({icon: '💧', title: '干燥提醒', text: '空气干燥（湿度' + humidity + '），多饮水，使用加湿器'});
+                    } else if (humNum > 80) {
+                        advice.push({icon: '🌫', title: '潮湿提醒', text: '湿度较高（' + humidity + '），注意防潮'});
+                    }
+
+                    // 风力建议
+                    if (today.fl && (today.fl.includes('5-6') || today.fl.includes('6-7') || today.fl.includes('7-8'))) {
+                        advice.push({icon: '💨', title: '防风提醒', text: '风力' + today.fl + '，喀什地区注意防风沙，佩戴口罩'});
+                    }
+
+                    // 空气质量
+                    if (quality.includes('优') || quality.includes('良')) {
+                        advice.push({icon: '🌿', title: '空气质量', text: '空气质量' + quality + '，适宜户外活动'});
+                    } else {
+                        advice.push({icon: '😷', title: '空气质量', text: '空气质量' + quality + '，敏感人群减少外出'});
+                    }
+
+                    // 显示天气主卡片
+                    document.getElementById('weatherInfo').innerHTML = `
+                        <div class="weather-card">
+                            <div class="weather-icon">${icon}</div>
+                            <div class="temp">${temp}°C</div>
+                            <div class="weather-desc">${today.type}</div>
+                        </div>
+                        <div class="weather-card">
+                            <div class="detail-row">
+                                <span>💧 湿度</span>
+                                <span>${humidity}</span>
+                            </div>
+                            <div class="detail-row">
+                                <span>🌬 风向风力</span>
+                                <span>${today.fx} ${today.fl}</span>
+                            </div>
+                            <div class="detail-row">
+                                <span>🌡 最高/最低</span>
+                                <span>${today.high.replace('高温','').replace('℃','°C')} / ${today.low.replace('低温','').replace('℃','°C')}</span>
+                            </div>
+                            <div class="detail-row">
+                                <span>🌅 日出/日落</span>
+                                <span>${today.sunrise} / ${today.sunset}</span>
+                            </div>
+                            <div class="detail-row">
+                                <span>🌫 空气质量</span>
+                                <span>${quality}</span>
+                            </div>
+                        </div>
+                    `;
+
+                    // 显示建议
+                    document.getElementById('adviceList').innerHTML = advice.map(a => 
+                        `<div class="advice-box">
+                            <div class="advice-title">${a.icon} ${a.title}</div>
+                            <div class="advice-item">${a.text}</div>
+                        </div>`
+                    ).join('');
+
+                    document.getElementById('updateTime').innerText = new Date().toLocaleString('zh-CN');
+
+                } catch (e) {
+                    console.error(e);
+                    document.getElementById('weatherInfo').innerHTML = 
+                        '<div class="error">⚠️ 天气数据加载失败<br>请检查网络连接后刷新页面</div>';
+                }
+            }
+
+            loadWeather();
+        });
+    </script>
+</body>
+</html>
